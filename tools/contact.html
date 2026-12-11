@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FlipMatch contact sheet (dev)</title>
+<!-- Dev-only. ?deck=<id> one deck, ?size=<px> card width (default 90), ?backs=1 backs only, ?labels=0 hide labels.
+     Logs console.error for any face/back whose SVG fails to load as an image, and for duplicate keys/art. -->
+<style>
+  body { margin: 0; padding: 16px; background: #0f3b3a; color: #f5ecd6; font: 13px/1.3 system-ui, sans-serif; }
+  h2 { margin: 18px 0 8px; font-size: 16px; } h2 small { opacity: .7; font-weight: 400; }
+  .grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .card { position: relative; border-radius: 8%; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; }
+  .card img { display: block; width: 82%; height: auto; aspect-ratio: 1; }
+  .card.full img { width: 100%; height: 100%; object-fit: cover; }
+  .card.back img { width: 100%; height: 100%; object-fit: cover; }
+  .card .emoji { line-height: 1; }
+  .lab { max-width: 100%; font-size: 10px; opacity: .8; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bad { outline: 3px solid red; }
+</style>
+</head>
+<body>
+<div id="out"></div>
+<script src="../js/decks/registry.js"></script>
+<script>
+  const DECKS = ['fantasy', 'blooms', 'scifi', 'emoji', 'vistas', 'ocean', 'critters', 'sweets', 'pixel', 'fruit'];
+  for (const d of DECKS) document.write('<script src="../js/decks/' + d + '.js?t=' + Date.now() + '" onerror="console.warn(\'deck file missing: ' + d + '\')"><\/script>');
+  document.write('<script src="../js/backs.js?t=' + Date.now() + '" onerror="console.warn(\'backs.js missing\')"><\/script>');
+</script>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  const size = +(q.get('size') || 90), only = q.get('deck'), backsOnly = q.get('backs') === '1', labels = q.get('labels') !== '0';
+  const out = document.getElementById('out');
+  const w = size, h = Math.round(size * 4 / 3);
+  let bad = 0, total = 0;
+  function img(svg, where, cls) {
+    const im = new Image(); total++;
+    im.onerror = () => { bad++; where.classList.add('bad'); console.error('BAD SVG image:', cls); };
+    im.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    return im;
+  }
+  function section(title) { const h2 = document.createElement('h2'); h2.innerHTML = title; out.appendChild(h2); const g = document.createElement('div'); g.className = 'grid'; out.appendChild(g); return g; }
+  if (!backsOnly) for (const d of FM.decks.list) {
+    if (only && d.id !== only) continue;
+    const t0 = performance.now(); const faces = FM.decks.faces(d.id); const ms = (performance.now() - t0).toFixed(1);
+    const bytes = faces.reduce((s, f) => s + (f.svg ? f.svg.length : 0), 0);
+    const g = section(`${d.name} <small>${d.id} · ${faces.length} faces · build ${ms} ms · avg ${(bytes / Math.max(1, faces.length) / 1024).toFixed(1)} KB · ${d.fullBleed ? 'full-bleed' : 'framed'}</small>`);
+    const keys = new Set(), arts = new Set();
+    faces.forEach((f, i) => {
+      if (keys.has(f.key)) console.error('DUPLICATE key', d.id, f.key); keys.add(f.key);
+      const art = f.svg || f.emoji; if (arts.has(art)) console.error('DUPLICATE art', d.id, f.key); arts.add(art);
+      const cell = document.createElement('div'); cell.className = 'cell'; cell.style.width = w + 'px';
+      const c = document.createElement('div'); c.className = 'card' + (d.fullBleed ? ' full' : ''); c.style.cssText = `width:${w}px;height:${h}px;background:${d.faceBg}`;
+      if (f.svg) c.appendChild(img(f.svg, c, d.id + '/' + f.key));
+      else if (f.emoji) { const s = document.createElement('span'); s.className = 'emoji'; s.textContent = f.emoji; s.style.fontSize = Math.round(w * 0.62) + 'px'; c.appendChild(s); }
+      else console.error('face has neither svg nor emoji', d.id, f.key);
+      cell.appendChild(c);
+      if (labels) { const l = document.createElement('div'); l.className = 'lab'; l.textContent = i + ' ' + f.label; cell.appendChild(l); }
+      g.appendChild(cell);
+    });
+  }
+  if (Array.isArray(window.FM.backs) && (!only || backsOnly)) {
+    const g = section(`Card backs <small>${FM.backs.length}</small>`);
+    FM.backs.forEach((b) => {
+      const cell = document.createElement('div'); cell.className = 'cell'; cell.style.width = w + 'px';
+      const c = document.createElement('div'); c.className = 'card back'; c.style.cssText = `width:${w}px;height:${h}px`;
+      c.appendChild(img(b.svg, c, 'back/' + b.id)); cell.appendChild(c);
+      if (labels) { const l = document.createElement('div'); l.className = 'lab'; l.textContent = b.name; cell.appendChild(l); }
+      g.appendChild(cell);
+    });
+  }
+  setTimeout(() => console.log('contact sheet: ' + total + ' images, ' + bad + ' failed to load'), 1200);
+})();
+</script>
+</body>
+</html>

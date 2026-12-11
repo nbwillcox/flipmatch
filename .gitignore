@@ -1,0 +1,9 @@
+# OS / editor junk
+Thumbs.db
+.DS_Store
+
+# local tooling
+.claude/
+node_modules/
+tools/.tmp/
+_*

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlipMatch - audio audition (dev)</title>
+<style>
+  body { margin: 0; padding: 18px 22px 40px; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #12302f; color: #f3ead6; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 18px 0 6px; color: #f0cf86; }
+  p.note { margin: 0 0 10px; opacity: .75; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  button { font: inherit; padding: 7px 12px; border-radius: 9px; border: 1px solid #f0cf8666; background: #1d4644; color: #f3ead6; cursor: pointer; }
+  button:hover { background: #275a57; } button.on { background: #b98a2f; color: #1b1406; border-color: #f0cf86; }
+  label { display: inline-flex; gap: 8px; align-items: center; margin-right: 16px; }
+  #now { font-weight: 600; color: #f0cf86; min-width: 220px; }
+  pre { background: #0b1f1e; padding: 10px 12px; border-radius: 10px; white-space: pre-wrap; font: 12px/1.45 ui-monospace, Consolas, monospace; max-height: 520px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>FlipMatch - audio audition</h1>
+<p class="note">Dev page. Everything here is synthesized by js/audio.js. Click anything once to unlock audio.</p>
+
+<h2>Music</h2>
+<div class="row" id="tracks"></div>
+<div class="row" style="margin-top:8px">
+  <button id="play">Play (continue)</button><button id="next">Next (crossfade)</button><button id="stop">Stop</button>
+  <button id="enable" class="on">Music enabled</button><span id="now">-</span>
+</div>
+
+<h2>Card flips (variants; "random" never repeats the last one, varies pitch +-4 % and level +-1 dB)</h2>
+<div class="row" id="flips"></div>
+<div class="row" style="margin-top:8px"><button id="flipRnd">Random flip</button><button id="flip2">Two flips 150 ms apart</button><button id="flipBurst">8 random flips</button></div>
+
+<h2>Game sounds</h2>
+<div class="row">
+  <button data-s="match">Match</button><button data-s="mismatch">Mismatch</button><button data-s="win">Win</button>
+  <button data-u="move">ui move</button><button data-u="select">ui select</button><button data-u="back">ui back</button><button data-u="toggle">ui toggle</button>
+</div>
+
+<h2>Volume</h2>
+<div class="row">
+  <label>Music <input id="mv" type="range" min="0" max="1" step="0.01" value="0.5"><span id="mvv">0.50</span></label>
+  <label>SFX <input id="sv" type="range" min="0" max="1" step="0.01" value="0.8"><span id="svv">0.80</span></label>
+</div>
+
+<h2>Offline measurements</h2>
+<div class="row"><button id="measure">Measure everything</button><button id="validate">Check compositions</button><button id="forms">Track forms</button><button id="stats">Engine stats</button><button id="rt">Real-time check</button></div>
+<pre id="out">-</pre>
+
+<script src="../js/audio.js?v=1"></script>
+<script>
+  'use strict';
+  const A = FM.audio, $ = (id) => document.getElementById(id), out = $('out');
+  const log = (s) => { out.textContent = (out.textContent === '-' ? '' : out.textContent + '\n') + s; out.scrollTop = 1e9; };
+  document.addEventListener('pointerdown', () => A.unlock(), true);
+  document.addEventListener('keydown', () => A.unlock(), true);
+
+  A.music.tracks.forEach((t, i) => {
+    const b = document.createElement('button'); b.textContent = (i + 1) + '. ' + t.name; b.dataset.i = i;
+    b.onclick = () => A.music.play(i); $('tracks').appendChild(b);
+  });
+  const mark = () => document.querySelectorAll('#tracks button').forEach((b) => b.classList.toggle('on', +b.dataset.i === A.music.current));
+  A.music.onchange = (i) => { $('now').textContent = '♪ ' + A.music.tracks[i].name; mark(); };
+  $('play').onclick = () => A.music.play();
+  $('next').onclick = () => A.music.next();
+  $('stop').onclick = () => { A.music.stop(); $('now').textContent = '-'; mark(); };
+  $('enable').onclick = (e) => { const on = !e.target.classList.contains('on'); e.target.classList.toggle('on', on); e.target.textContent = on ? 'Music enabled' : 'Music disabled'; A.music.setEnabled(on); if (!on) { $('now').textContent = '-'; mark(); } };
+
+  A._debug.flips.forEach((name, i) => { const b = document.createElement('button'); b.textContent = (i + 1) + '. ' + name; b.onclick = () => A._debug.playFlip(i); $('flips').appendChild(b); });
+  $('flipRnd').onclick = () => A.flip();
+  $('flip2').onclick = () => { A.flip(); setTimeout(() => A.flip(), 150); };
+  $('flipBurst').onclick = () => { for (let k = 0; k < 8; k++) setTimeout(() => A.flip(), k * 220); };
+  document.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => A[b.dataset.s]()));
+  document.querySelectorAll('[data-u]').forEach((b) => (b.onclick = () => A.ui(b.dataset.u)));
+  $('mv').oninput = (e) => { A.music.setVolume(+e.target.value); $('mvv').textContent = (+e.target.value).toFixed(2); };
+  $('sv').oninput = (e) => { A.setSfxVolume(+e.target.value); $('svv').textContent = (+e.target.value).toFixed(2); };
+
+  /* offline measurement helpers (also driven by tools/cdp.mjs eval steps) */
+  window.measureTracks = async function (seconds) {
+    const rows = [], forms = A._debug.forms();
+    for (let i = 0; i < A.music.tracks.length; i++) {
+      rows.push(await A._debug.renderTrack(i, seconds || 20));                                  // intro (first section, sparse)
+      rows.push(await A._debug.renderTrack(i, seconds || 20, 0.5, Math.floor(forms[i].loopBars / 2)));  // middle of the form (full)
+      rows.push(await A._debug.renderTrack(i, 15, 0.5, forms[i].loopBars - 3));                // across the loop seam
+      rows.push(await A._debug.renderTrack(i, 12, 1, Math.floor(forms[i].loopBars / 2)));     // music slider at 100 %
+    }
+    return rows;
+  };
+  window.measureSfx = async function (sfxVol) {
+    const rows = [];
+    for (let i = 0; i < A._debug.flips.length; i++) rows.push(await A._debug.renderSfx('flip', i, 0, sfxVol));
+    for (const n of ['match', 'mismatch', 'win']) rows.push(await A._debug.renderSfx(n, undefined, 0, sfxVol));
+    for (const k of ['move', 'select', 'back', 'toggle']) rows.push(await A._debug.renderSfx('ui', k, 0, sfxVol));
+    return rows;
+  };
+  window.measureAll = async function (seconds) { return (await window.measureTracks(seconds)).concat(await window.measureSfx()); };
+  /* how different the flip variants are: normalised feature distance for every pair (duration, peak time, centroid, ZCR, RMS) */
+  window.flipDistinctness = async function () {
+    const rows = []; for (let i = 0; i < A._debug.flips.length; i++) rows.push(await A._debug.renderSfx('flip', i));
+    const f = (r) => [Math.log2(r.durationMs), Math.log2(r.peakAtMs + 5), Math.log2(r.centroidHz) * 1.5, Math.log2(r.zcrPerSec), r.rmsDb / 3];
+    const pairs = [];
+    for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+      const a = f(rows[i]), b = f(rows[j]); pairs.push({ a: rows[i].sfx.slice(5), b: rows[j].sfx.slice(5), d: Math.round(Math.hypot(...a.map((x, k) => x - b[k])) * 100) / 100 });
+    }
+    pairs.sort((x, y) => x.d - y.d);
+    return { closest: pairs.slice(0, 4), farthest: pairs[pairs.length - 1], rmsSpreadDb: Math.round((Math.max(...rows.map((r) => r.rmsDb)) - Math.min(...rows.map((r) => r.rmsDb))) * 10) / 10 };
+  };
+
+  /* real-time path: every public call, checked through _debug.stats(); collects any exception */
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const errors = [];
+  window.addEventListener('error', (e) => errors.push(String(e.message)));
+  window.addEventListener('unhandledrejection', (e) => errors.push('rejection: ' + String(e.reason)));
+  const S = () => A._debug.stats();
+  window.realtimeCheck = async function () {
+    const log = [], changes = [];
+    const step = async (name, fn) => { try { await fn(); } catch (e) { errors.push(name + ': ' + e.message); } };
+    const prevOnchange = A.music.onchange; A.music.onchange = (i) => { changes.push(i); if (prevOnchange) prevOnchange(i); };
+    await step('play-before-unlock', () => A.music.play());
+    log.push({ beforeUnlock: S() });
+    await step('unlock', () => A.unlock());
+    await sleep(3000);
+    log.push({ after3s: S(), changes: changes.slice() });
+    await step('sfx', async () => { for (let k = 0; k < 6; k++) { A.flip(); await sleep(120); } A.match(); await sleep(300); A.mismatch(); A.ui('move'); A.ui('select'); A.ui('back'); A.ui('toggle'); A.win(); });
+    log.push({ duringSfx: S() });
+    const before = A.music.current;
+    await step('next', () => A.music.next());
+    log.push({ nextFrom: before, nextTo: A.music.current, fadingRightAfter: S().fading });
+    await sleep(3500);
+    log.push({ after3_5s: S() });
+    await step('volume', () => { A.music.setVolume(0.2); A.music.setVolume(1); A.music.setVolume(0.5); A.setSfxVolume(0.3); A.setSfxVolume(0.8); A.music.setVolume('x'); A.music.setVolume(0.5); });
+    await step('stop', () => A.music.stop());
+    log.push({ rightAfterStop: S() });
+    await sleep(2200);
+    log.push({ stop2_2s: S() });
+    await step('disable', () => { A.music.setEnabled(false); A.music.play(); A.music.next(); });
+    await sleep(300);
+    log.push({ disabledThenPlay: S() });
+    await step('enable', () => A.music.setEnabled(true));
+    log.push({ reEnabled: S() });
+    await step('explicit', () => { A.music.play(2); });
+    const afterExplicit = A.music.current;
+    await step('next-after-explicit', () => A.music.next());
+    log.push({ explicit: afterExplicit, nextAfterExplicit: A.music.current });
+    // hidden page: suspend + scheduler off, then back
+    const desc = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden');
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'));
+    await sleep(400);
+    log.push({ hidden: S() });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => desc.get.call(document) }); delete document.hidden; document.dispatchEvent(new Event('visibilitychange'));
+    await sleep(600);
+    log.push({ shownAgain: S() });
+    A.music.onchange = prevOnchange;
+    return { errors: errors.slice(), changes, log };
+  };
+  /* auto-advance with a shortened track length: tracks change on their own, crossfade, old players are freed */
+  window.autoAdvanceCheck = async function (trackSec, waitSec) {
+    const changes = [], prev = A.music.onchange; A.music.onchange = (i) => { changes.push({ i, t: Math.round(A._debug.ctx.currentTime * 10) / 10 }); if (prev) prev(i); };
+    A.unlock(); A.music.setEnabled(true); A.music.stop(); await sleep(1500);
+    A._debug.setTrackSeconds(trackSec || 7);
+    A.music.play();
+    const samples = [];
+    for (let s = 0; s < (waitSec || 24); s += 2) { await sleep(2000); const st = S(); samples.push([st.current, st.fading, st.voices + st.fadingVoices]); }
+    A._debug.setTrackSeconds(0); A.music.onchange = prev;
+    return { errors: errors.slice(), changes, samples };
+  };
+  /* long session: short tracks + constant sfx; afterwards everything must drain back to zero */
+  window.soak = async function (seconds) {
+    A.unlock(); A.music.setEnabled(true); A._debug.setTrackSeconds(6); A.music.play();
+    const t0 = performance.now(), peaks = { voices: 0, liveSfx: 0, fading: 0, cachedNotes: 0 };
+    const heap0 = performance.memory ? performance.memory.usedJSHeapSize : 0;
+    let n = 0;
+    while (performance.now() - t0 < (seconds || 40) * 1000) {
+      A.flip(); if (n % 4 === 3) A.match(); if (n % 9 === 5) A.mismatch(); if (n % 25 === 24) A.win(); A.ui(['move', 'select', 'back', 'toggle'][n % 4]);
+      n++;
+      const st = S(); peaks.voices = Math.max(peaks.voices, st.voices + st.fadingVoices); peaks.liveSfx = Math.max(peaks.liveSfx, st.liveSfx);
+      peaks.fading = Math.max(peaks.fading, st.fading); peaks.cachedNotes = Math.max(peaks.cachedNotes, st.cachedNotes);
+      await sleep(150);
+    }
+    A._debug.setTrackSeconds(0); A.music.stop();
+    await sleep(4000);
+    const end = S();
+    return { errors: errors.slice(), calls: n, peaks, end, heapMB: performance.memory ? [Math.round(heap0 / 1e5) / 10, Math.round(performance.memory.usedJSHeapSize / 1e5) / 10] : null };
+  };
+  $('measure').onclick = async () => {
+    out.textContent = 'rendering (about a minute)...';
+    const rows = await window.measureAll(20), d = await window.flipDistinctness();
+    out.textContent = rows.map((r) => JSON.stringify(r)).join('\n') + '\nflip distinctness: ' + JSON.stringify(d);
+  };
+  $('validate').onclick = () => { const v = A._debug.validate(); log(v.length ? v.join('\n') : 'compositions: no problems found'); };
+  $('stats').onclick = () => log(JSON.stringify(A._debug.stats()));
+  $('forms').onclick = () => log(A._debug.forms().map((f) => JSON.stringify(f)).join('\n'));
+  $('rt').onclick = async () => { log('real-time check running (~12 s)...'); log(JSON.stringify(await window.realtimeCheck())); };
+</script>
+</body>
+</html>

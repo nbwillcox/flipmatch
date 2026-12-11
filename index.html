@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0e3a39">
+<meta name="description" content="FlipMatch - a cozy card-matching memory game with 10 hand-made art decks. Play with mouse, touch, keyboard or controller.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>FlipMatch</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body data-input="mouse">
+<div id="app">
+  <div id="felt" aria-hidden="true"></div>
+
+  <!-- ============ TITLE ============ -->
+  <section id="title" class="screen" aria-label="FlipMatch title screen">
+    <div class="titleWrap">
+      <div class="titleArt">
+        <div class="fan" id="titleFan" aria-hidden="true"></div>
+        <h1 class="logo" aria-label="FlipMatch"><span class="l1">Flip</span><span class="l2">Match</span></h1>
+        <p class="tagline">A cozy card-matching memory game</p>
+      </div>
+      <div class="menu" role="menu">
+        <button class="btn primary big" type="button" data-act="play"><svg class="ico" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>Play</button>
+        <button class="btn" type="button" data-act="howto"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>How to Play</button>
+        <button class="btn" type="button" data-act="settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>Settings</button>
+        <button class="btn arcadeBack" type="button" data-act="arcade"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6l-6 6 6 6M4.5 12H20"/></svg>Back to Arcade</button>
+      </div>
+    </div>
+    <p class="nowPlaying" id="nowPlaying" aria-live="polite"></p>
+    <p class="credit">Original art &amp; music, all made in code</p>
+  </section>
+
+  <!-- ============ SETUP ============ -->
+  <section id="setup" class="screen" aria-label="New game setup">
+    <div class="setupScroll" id="setupScroll">
+      <header class="setupHead">
+        <button class="btn ghost small" type="button" data-act="setup-back" aria-label="Back to title"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>Back</button>
+        <h2>New Game</h2>
+        <span class="headSpacer"></span>
+      </header>
+      <div class="setupGrid">
+        <section class="panel decksPanel">
+          <h3><span class="num">1</span>Choose a deck</h3>
+          <div class="deckGrid" id="deckGrid" role="radiogroup" aria-label="Card deck"></div>
+        </section>
+        <div class="setupSide">
+          <section class="panel countPanel">
+            <h3><span class="num">2</span>Cards on the table</h3>
+            <div class="countRow">
+              <button class="round" type="button" data-act="count-dec" aria-label="Fewer cards"><svg viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+              <div class="countVal"><b id="countNum">20</b><span id="countSub">cards · 10 pairs</span></div>
+              <button class="round" type="button" data-act="count-inc" aria-label="More cards"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+            </div>
+            <input type="range" id="countSlider" class="slider" min="10" max="100" step="2" value="20" aria-label="Number of cards">
+            <div class="chips" id="countChips"></div>
+            <p class="note" id="countNote"></p>
+          </section>
+          <section class="panel backPanel">
+            <h3><span class="num">3</span>Card back</h3>
+            <div class="backGrid" id="backGrid" role="radiogroup" aria-label="Card back"></div>
+          </section>
+        </div>
+        <div class="startBar">
+          <p class="summary" id="setupSummary"></p>
+          <button class="btn primary big startBtn" type="button" id="startBtn" data-act="start"><svg class="ico" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>Start</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GAME ============ -->
+  <section id="game" class="screen" aria-label="Game table">
+    <header class="hud">
+      <div class="hudDeck" id="hudDeck"><i class="dot"></i><span id="hudDeckName">Deck</span></div>
+      <div class="stats">
+        <div class="stat"><small>Pairs</small><b id="hudPairs">0/0</b></div>
+        <div class="stat"><small>Moves</small><b id="hudMoves">0</b></div>
+        <div class="stat"><small>Time</small><b id="hudTime">0:00</b></div>
+      </div>
+      <div class="hudBtns">
+        <button class="hudBtn" type="button" id="musicBtn" data-act="music" tabindex="-1" aria-label="Music on or off"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 17.5V6.2l10-2.2v11.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><ellipse cx="6.6" cy="17.6" rx="2.9" ry="2.3"/><ellipse cx="16.6" cy="15.5" rx="2.9" ry="2.3"/><path class="slash" d="M4 4l16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+        <button class="hudBtn" type="button" id="pauseBtn" data-act="pause" tabindex="-1" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg></button>
+      </div>
+    </header>
+    <div id="boardArea">
+      <div id="board" role="grid" aria-label="Cards">
+        <div id="mat" aria-hidden="true"></div>
+        <div id="cards"></div>
+        <div id="fx" aria-hidden="true"></div>
+        <div id="cursor" aria-hidden="true"></div>
+      </div>
+      <div id="boardMsg" class="panel dialog" hidden></div>
+    </div>
+  </section>
+
+  <!-- ============ PAUSE ============ -->
+  <div id="pause" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+    <div class="panel dialog">
+      <h2 id="pauseTitle">Paused</h2>
+      <p class="sub" id="pauseInfo"></p>
+      <div class="menu grid2">
+        <button class="btn primary wide" type="button" data-act="resume"><svg class="ico" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>Resume</button>
+        <button class="btn" type="button" data-act="restart"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19.5 4.5v4h-4"/></svg>Restart</button>
+        <button class="btn" type="button" data-act="newgame"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="5" width="9" height="13" rx="2" transform="rotate(-8 8.5 11.5)"/><rect x="11" y="6" width="9" height="13" rx="2" transform="rotate(8 15.5 12.5)"/></svg>New Game</button>
+        <button class="btn" type="button" data-act="settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>Settings</button>
+        <button class="btn" type="button" data-act="menu"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M4 11l8-6.5 8 6.5M6.5 9.5V19h11V9.5"/></svg>Main Menu</button>
+        <button class="btn toArcade wide" type="button" data-act="arcade"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6l-6 6 6 6M4.5 12H20"/></svg>Back to Arcade</button>
+      </div>
+      <p class="hint" id="pauseHint"></p>
+    </div>
+  </div>
+
+  <!-- ============ WIN ============ -->
+  <div id="win" class="overlay" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+    <canvas id="confetti" aria-hidden="true"></canvas>
+    <div class="panel dialog winPanel">
+      <div class="stars" id="winStars" aria-label="Stars"></div>
+      <h2 id="winTitle">All pairs found!</h2>
+      <p class="sub" id="winSub"></p>
+      <div class="winStats">
+        <div class="ws"><small>Time</small><b id="winTime">0:00</b><em class="best" id="bestTime">New best!</em><span class="prev" id="prevTime"></span></div>
+        <div class="ws"><small>Moves</small><b id="winMoves">0</b><em class="best" id="bestMoves">New best!</em><span class="prev" id="prevMoves"></span></div>
+        <div class="ws"><small>Accuracy</small><b id="winAcc">0%</b><span class="prev" id="accNote"></span></div>
+      </div>
+      <div class="menu row">
+        <button class="btn primary" type="button" data-act="again"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19.5 4.5v4h-4"/></svg>Play Again</button>
+        <button class="btn" type="button" data-act="newgame"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="5" width="9" height="13" rx="2" transform="rotate(-8 8.5 11.5)"/><rect x="11" y="6" width="9" height="13" rx="2" transform="rotate(8 15.5 12.5)"/></svg>New Game</button>
+        <button class="btn toArcade" type="button" data-act="arcade"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6l-6 6 6 6M4.5 12H20"/></svg>Back to Arcade</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SETTINGS ============ -->
+  <div id="settings" class="overlay" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="panel dialog setPanel">
+      <h2 id="setTitle">Settings</h2>
+      <div class="setRows">
+        <div class="setRow"><span class="lab">Music</span><button class="toggle" type="button" id="setMusic" data-act="toggle-music" role="switch" aria-checked="true" aria-label="Music"><i></i><span class="tOn">On</span><span class="tOff">Off</span></button></div>
+        <div class="setRow"><span class="lab">Track</span><button class="btn small trackBtn" type="button" id="setNext" data-act="next-track" aria-label="Next track"><svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M5 6.5v11l8.5-5.5zM13.5 6.5v11L22 12z"/></svg><span id="trackName">Next track</span></button></div>
+        <div class="setRow"><span class="lab">Music volume</span><input type="range" class="slider" id="setMusicVol" min="0" max="100" step="5" aria-label="Music volume"></div>
+        <div class="setRow"><span class="lab">Sound volume</span><input type="range" class="slider" id="setSfxVol" min="0" max="100" step="5" aria-label="Sound volume"></div>
+        <div class="setRow col"><span class="lab">Peek time <small>how long a mismatch stays visible</small></span>
+          <div class="seg" role="radiogroup" aria-label="Peek time">
+            <button type="button" data-peek="instant" role="radio">Instant <small>0.3 s</small></button>
+            <button type="button" data-peek="quick" role="radio">Quick <small>0.6 s</small></button>
+            <button type="button" data-peek="relaxed" role="radio">Relaxed <small>1.2 s</small></button>
+          </div>
+        </div>
+      </div>
+      <button class="btn primary wide" type="button" data-act="close">Done</button>
+    </div>
+  </div>
+
+  <!-- ============ HOW TO PLAY ============ -->
+  <div id="howto" class="overlay" role="dialog" aria-modal="true" aria-labelledby="howTitle">
+    <div class="panel dialog howPanel">
+      <h2 id="howTitle">How to Play</h2>
+      <div class="howScroll">
+        <ol class="rules">
+          <li><b>Pick a deck</b> and how many cards to lay out &mdash; anywhere from 10 to 100.</li>
+          <li><b>Flip two cards.</b> If they show the same picture, they stay face up.</li>
+          <li><b>No match?</b> Both cards turn back over after a quick peek. Remember where they were!</li>
+          <li><b>Find every pair</b> to win. Fewer moves earn more stars.</li>
+        </ol>
+        <table class="controls">
+          <thead><tr><th></th><th>Move</th><th>Flip</th><th>Pause</th></tr></thead>
+          <tbody>
+            <tr><th>Keyboard</th><td data-l="Move"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> or arrows</td><td data-l="Flip"><kbd>Space</kbd> / <kbd>Enter</kbd></td><td data-l="Pause"><kbd>Esc</kbd> / <kbd>P</kbd></td></tr>
+            <tr><th>Mouse</th><td data-l="Move">hover</td><td data-l="Flip">left click</td><td data-l="Pause">pause button</td></tr>
+            <tr><th>Touch</th><td data-l="Move">&mdash;</td><td data-l="Flip">tap a card</td><td data-l="Pause">pause button</td></tr>
+            <tr><th>Controller</th><td data-l="Move">D-pad / left stick</td><td data-l="Flip"><kbd class="pad">A</kbd></td><td data-l="Pause"><kbd>Start</kbd></td></tr>
+          </tbody>
+        </table>
+        <p class="hint">In menus: move with WASD, arrows or the D-pad, choose with Space, Enter or <kbd class="pad">A</kbd>, go back with Esc or <kbd class="pad b">B</kbd>.</p>
+      </div>
+      <button class="btn primary wide" type="button" data-act="close">Got it</button>
+    </div>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+</div>
+
+<script src="js/util.js?v=1"></script>
+<script src="js/decks/registry.js?v=1"></script>
+<script src="js/decks/fantasy.js?v=1"></script>
+<script src="js/decks/blooms.js?v=1"></script>
+<script src="js/decks/scifi.js?v=1"></script>
+<script src="js/decks/emoji.js?v=1"></script>
+<script src="js/decks/vistas.js?v=1"></script>
+<script src="js/decks/ocean.js?v=1"></script>
+<script src="js/decks/critters.js?v=1"></script>
+<script src="js/decks/sweets.js?v=1"></script>
+<script src="js/decks/pixel.js?v=1"></script>
+<script src="js/decks/fruit.js?v=1"></script>
+<script src="js/backs.js?v=1"></script>
+<script src="js/audio.js?v=1"></script>
+<script src="js/board.js?v=1"></script>
+<script src="js/input.js?v=1"></script>
+<script src="js/ui.js?v=1"></script>
+<script src="js/game.js?v=1"></script>
+<script src="js/main.js?v=1"></script>
+<script>
+try { FM.main.boot(); } catch (e) {
+  console.error('[FlipMatch] could not start:', e);
+  var t = document.getElementById('title');
+  if (t) { t.classList.add('on'); var p = document.createElement('p'); p.className = 'bootFail'; p.textContent = 'FlipMatch could not start. Please reload the page.'; t.appendChild(p); }
+}
+</script>
+<script src="js/fs.js?v=1"></script>
+</body>
+</html>
